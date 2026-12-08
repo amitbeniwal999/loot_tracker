@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Loot Counter" />
+  <title>NPC Loot Counter</title>
+  <style>
+    /* =====================================================================
+       BASE & RESET (ZERO EXTERNAL DEPENDENCIES)
+       ===================================================================== */
+    :root {
+      --bg-app: #09090B;
+      --bg-card: #141417;
+      --bg-input: #0B0B0D;
+      --border-subtle: #27272A;
+      --text-primary: #F4F4F5;
+      --text-muted: #A1A1AA;
+      --bar-bg: #0B0B0B;
+      --accent-yellow: #FFD700;
+      --accent-gray: #737373;
+      --accent-green: #22C55E;
+      --accent-green-bright: #4ADE80;
+      --accent-white: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* =====================================================================
+       RECORDING STAGE & FULL-WIDTH EDGE-TO-EDGE COUNTER BAR
+       ===================================================================== */
+    #recording-stage {
+      position: relative;
+      width: 100%;
+      min-height: 28dvh;
+      background-color: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: pointer;
+      padding: 28px 0;
+    }
+
+    #stage-badge {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(11, 11, 11, 0.78);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      pointer-events: none;
+    }
+
+    #exit-record-btn {
+      display: none;
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: 14px;
+      z-index: 100;
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      border: none;
+      background: rgba(115, 115, 115, 0.25);
+      color: #52525B;
+      font-size: 15px;
+      font-weight: 700;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0.3;
+      transition: opacity 0.2s ease;
+    }
+
+    #exit-record-btn:active,
+    #exit-record-btn:hover {
+      opacity: 0.85;
+    }
+
+    /* Full-width, edge-to-edge matte-black bar (zero side margins) */
+    .loot-bar {
+      position: relative;
+      width: 100%;
+      height: 56px;
+      background-color: var(--bar-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: height 0.18s ease;
+    }
+
+    .loot-bar.height-48 {
+      height: 48px;
+    }
+    .loot-bar.height-48 .loot-bar-text {
+      font-size: 17px;
+    }
+
+    .loot-bar.height-56 {
+      height: 56px;
+    }
+    .loot-bar.height-56 .loot-bar-text {
+      font-size: 19px;
+    }
+
+    .loot-bar.height-72 {
+      height: 72px;
+    }
+    .loot-bar.height-72 .loot-bar-text {
+      font-size: 23px;
+    }
+
+    /* Dynamic Island / Running-Track Perimeter SVG */
+    .perimeter-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+    }
+
+    #runner-dot {
+      filter: drop-shadow(0 0 4px rgba(74, 222, 128, 0.95));
+    }
+
+    /* Centered single-line tabular counter text */
+    .loot-bar-text {
+      position: relative;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      padding: 0 14px;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    }
+
+    .text-day {
+      color: var(--accent-yellow);
+    }
+
+    .text-sep {
+      color: var(--accent-gray);
+      font-weight: 700;
+    }
+
+    .text-current {
+      color: var(--accent-green);
+      display: inline-block;
+      transform-origin: center center;
+    }
+
+    .text-goal {
+      color: var(--accent-white);
+    }
+
+    /* Celebratory Pop on completion */
+    @keyframes lootPop {
+      0% {
+        transform: scale(1);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+      }
+      30% {
+        transform: scale(1.24);
+        text-shadow: 0 0 16px rgba(34, 197, 94, 0.95), 0 1px 6px rgba(0, 0, 0, 0.9);
+      }
+      65% {
+        transform: scale(0.96);
+        text-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+      }
+      100% {
+        transform: scale(1);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+      }
+    }
+
+    .animate-pop {
+      animation: lootPop 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* =====================================================================
+       RECORD MODE (PURE SOLID WHITE #FFFFFF FULL SCREEN)
+       ===================================================================== */
+    body.record-mode {
+      background-color: #FFFFFF;
+      overflow: hidden;
+      height: 100dvh;
+    }
+
+    body.record-mode #controls-panel,
+    body.record-mode #stage-badge {
+      display: none !important;
+    }
+
+    body.record-mode #recording-stage {
+      height: 100dvh;
+      min-height: 100dvh;
+      padding: 0;
+      background-color: #FFFFFF;
+    }
+
+    body.record-mode #exit-record-btn {
+      display: flex;
+    }
+
+    /* =====================================================================
+       MOBILE-FIRST CONTROLS PANEL
+       ===================================================================== */
+    #controls-panel {
+      width: 100%;
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 16px 14px calc(28px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .btn-row-5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      outline: none;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      background-color: var(--accent-green);
+      color: #052E16;
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(34, 197, 94, 0.25);
+    }
+
+    .rec-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background-color: #DC2626;
+      display: inline-block;
+    }
+
+    .btn-secondary {
+      padding: 12px 12px;
+      border-radius: 12px;
+      background-color: #27272A;
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .btn-next {
+      padding: 12px 12px;
+      border-radius: 12px;
+      background-color: #27272A;
+      color: var(--accent-yellow);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .field label.label-green {
+      color: var(--accent-green-bright);
+    }
+
+    .field input[type="number"] {
+      width: 100%;
+      padding: 10px 10px;
+      border-radius: 10px;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: #FFFFFF;
+      font-size: 16px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+      -moz-appearance: textfield;
+    }
+
+    .field input[type="number"]::-webkit-inner-spin-button,
+    .field input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .field input[type="number"]:focus {
+      border-color: var(--accent-green);
+    }
+
+    .field input.input-day {
+      color: var(--accent-yellow);
+    }
+
+    .field input.input-loot {
+      color: var(--accent-green-bright);
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+
+    .quick-btn {
+      padding: 10px 4px;
+      border-radius: 10px;
+      background-color: #202024;
+      border: 1px solid #2E2E34;
+      color: var(--accent-green-bright);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .pill-btn {
+      padding: 9px 6px;
+      border-radius: 10px;
+      background-color: #202024;
+      border: 1px solid #2E2E34;
+      color: #D4D4D8;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .pill-btn.active {
+      background-color: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.65);
+      color: var(--accent-green-bright);
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    .slider-head span:first-child {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .slider-head span:last-child {
+      color: #FFFFFF;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 9999px;
+      background: #27272A;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      border: 2px solid #09090B;
+      cursor: pointer;
+    }
+
+    .sound-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .sound-row span {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .sound-btn {
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      background-color: #202024;
+      border: 1px solid #2E2E34;
+      color: #A1A1AA;
+    }
+
+    .sound-btn.on {
+      background-color: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.55);
+      color: var(--accent-green-bright);
+    }
+
+    .tip-text {
+      margin: 0;
+      text-align: center;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #71717A;
+      padding: 0 8px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =====================================================================
+       RECORDING STAGE (Clean solid #FFFFFF white background)
+       ===================================================================== -->
+  <section id="recording-stage" aria-label="Counter Preview Stage">
+    <div id="stage-badge">Preview Stage</div>
+
+    <button id="exit-record-btn" type="button" aria-label="Exit Record Mode">✕</button>
+
+    <!-- Full-Width Edge-to-Edge Matte-Black Bar -->
+    <div id="loot-bar" class="loot-bar height-56">
+      <svg id="perimeter-svg" class="perimeter-svg" aria-hidden="true">
+        <!-- Full perimeter subtle dark-gray track -->
+        <path
+          id="track-bg"
+          fill="none"
+          stroke="#2A2A2A"
+          stroke-width="3"
+          stroke-linejoin="round"
+        />
+        <!-- Active clockwise neon-green progress stroke -->
+        <path
+          id="track-progress"
+          fill="none"
+          stroke="#22C55E"
+          stroke-width="3"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          style="opacity: 0;"
+        />
+        <!-- Glowing leading runner dot -->
+        <circle
+          id="runner-dot"
+          r="3.6"
+          fill="#4ADE80"
+          style="opacity: 0;"
+        />
+      </svg>
+
+      <!-- Centered Single-Line Counter Text -->
+      <div class="loot-bar-text">
+        <span id="display-day" class="text-day">DAY 1</span>
+        <span class="text-sep">|</span>
+        <span id="display-current" class="text-current">$0</span>
+        <span id="display-goal" class="text-goal">/ $5,000</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       CONTROLS PANEL
+       ===================================================================== -->
+  <main id="controls-panel">
+    <!-- Primary Actions -->
+    <div class="btn-stack">
+      <button id="btn-record-mode" type="button" class="btn-primary">
+        <span class="rec-dot"></span>
+        Play &amp; Record Mode
+      </button>
+
+      <div class="btn-row-2">
+        <button id="btn-preview" type="button" class="btn-secondary">▶ Test Preview</button>
+        <button id="btn-next-loot" type="button" class="btn-next">Next Loot →</button>
+      </div>
+    </div>
+
+    <!-- Numbers Card -->
+    <div class="card">
+      <div class="grid-2">
+        <div class="field">
+          <label for="input-day">Day #</label>
+          <input id="input-day" class="input-day" type="number" inputmode="numeric" min="1" value="1" />
+        </div>
+        <div class="field">
+          <label for="input-goal">Goal $</label>
+          <input id="input-goal" type="number" inputmode="numeric" min="1" value="5000" />
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="field">
+          <label for="input-start">Start $</label>
+          <input id="input-start" type="number" inputmode="numeric" min="0" value="0" />
+        </div>
+        <div class="field">
+          <label for="input-loot" class="label-green">Loot +$</label>
+          <input id="input-loot" class="input-loot" type="number" inputmode="numeric" min="0" value="50" />
+        </div>
+        <div class="field">
+          <label for="input-end">End $</label>
+          <input id="input-end" type="number" inputmode="numeric" min="0" value="50" />
+        </div>
+      </div>
+
+      <!-- Quick-Loot Buttons (Adds to Loot +$ and updates End $) -->
+      <div class="btn-row-5">
+        <button type="button" class="quick-btn" data-add="10">+$10</button>
+        <button type="button" class="quick-btn" data-add="20">+$20</button>
+        <button type="button" class="quick-btn" data-add="30">+$30</button>
+        <button type="button" class="quick-btn" data-add="50">+$50</button>
+        <button type="button" class="quick-btn" data-add="100">+$100</button>
+      </div>
+    </div>
+
+    <!-- Bar Height, Timing & Sound Card -->
+    <div class="card">
+      <!-- Bar Height Selector -->
+      <div>
+        <div class="slider-head">
+          <span>Bar Height</span>
+          <span id="label-height">Slim (56px)</span>
+        </div>
+        <div class="btn-row-3">
+          <button type="button" class="pill-btn height-btn" data-height="48">Ultra-Slim 48px</button>
+          <button type="button" class="pill-btn height-btn active" data-height="56">Slim 56px</button>
+          <button type="button" class="pill-btn height-btn" data-height="72">Normal 72px</button>
+        </div>
+      </div>
+
+      <!-- Speed Presets -->
+      <div>
+        <div class="slider-head">
+          <span>Fill Speed Preset</span>
+          <span id="label-speed-preset">Slow</span>
+        </div>
+        <div class="btn-row-3">
+          <button type="button" class="pill-btn speed-btn" data-speed="1.2">Normal 1.2s</button>
+          <button type="button" class="pill-btn speed-btn active" data-speed="2.5">Slow 2.5s</button>
+          <button type="button" class="pill-btn speed-btn" data-speed="4.0">Extra Slow 4.0s</button>
+        </div>
+      </div>
+
+      <!-- Hold & Fill Sliders -->
+      <div class="grid-2">
+        <div>
+          <div class="slider-head">
+            <span>Hold</span>
+            <span id="label-hold">1.0s</span>
+          </div>
+          <input id="slider-hold" type="range" min="0.0" max="3.0" step="0.1" value="1.0" />
+        </div>
+        <div>
+          <div class="slider-head">
+            <span>Fill</span>
+            <span id="label-fill">2.5s</span>
+          </div>
+          <input id="slider-fill" type="range" min="0.8" max="5.0" step="0.1" value="2.5" />
+        </div>
+      </div>
+
+      <!-- Sound Toggle -->
+      <div class="sound-row">
+        <span>Ka-Ching Coin Sound</span>
+        <button id="btn-sound" type="button" class="sound-btn on">🔊 Sound ON</button>
+      </div>
+    </div>
+
+    <p class="tip-text">
+      In <strong>Record Mode</strong>, tap anywhere to replay or double-tap (or tap top-right ✕) to exit. Crop the white top &amp; bottom in Edits.
+    </p>
+  </main>
+
+  <script>
+    /**
+     * NPC Loot Counter — Self-Contained Vanilla JS
+     * - Zero external CDN dependencies
+     * - Analytical rounded-rectangle perimeter math (no getTotalLength/getPointAtLength)
+     * - Full try/catch protection for localStorage and Web Audio API
+     */
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      // =====================================================================
+      // DOM ELEMENTS
+      // =====================================================================
+      var stageEl = document.getElementById('recording-stage');
+      var stageBadgeEl = document.getElementById('stage-badge');
+      var exitRecordBtn = document.getElementById('exit-record-btn');
+
+      var lootBarEl = document.getElementById('loot-bar');
+      var perimeterSvgEl = document.getElementById('perimeter-svg');
+      var trackBgEl = document.getElementById('track-bg');
+      var trackProgressEl = document.getElementById('track-progress');
+      var runnerDotEl = document.getElementById('runner-dot');
+
+      var displayDayEl = document.getElementById('display-day');
+      var displayCurrentEl = document.getElementById('display-current');
+      var displayGoalEl = document.getElementById('display-goal');
+
+      var inputDay = document.getElementById('input-day');
+      var inputGoal = document.getElementById('input-goal');
+      var inputStart = document.getElementById('input-start');
+      var inputLoot = document.getElementById('input-loot');
+      var inputEnd = document.getElementById('input-end');
+
+      var sliderHold = document.getElementById('slider-hold');
+      var sliderFill = document.getElementById('slider-fill');
+      var labelHold = document.getElementById('label-hold');
+      var labelFill = document.getElementById('label-fill');
+      var labelHeight = document.getElementById('label-height');
+      var labelSpeedPreset = document.getElementById('label-speed-preset');
+
+      var btnRecordMode = document.getElementById('btn-record-mode');
+      var btnPreview = document.getElementById('btn-preview');
+      var btnNextLoot = document.getElementById('btn-next-loot');
+      var btnSound = document.getElementById('btn-sound');
+
+      var quickBtns = document.querySelectorAll('.quick-btn');
+      var heightBtns = document.querySelectorAll('.height-btn');
+      var speedBtns = document.querySelectorAll('.speed-btn');
+
+      // =====================================================================
+      // APPLICATION STATE
+      // =====================================================================
+      var STORAGE_KEY = 'npc_loot_counter_vanilla_v1';
+
+      var state = {
+        day: 1,
+        start: 0,
+        loot: 50,
+        end: 50,
+        goal: 5000,
+        hold: 1.0,
+        fill: 2.5,
+        height: 56,
+        sound: true,
+        isRecordMode: false
+      };
+
+      // Analytical geometry cache for the rounded-rectangle perimeter
+      var geom = {
+        x: 4,
+        y: 4,
+        rw: 300,
+        rh: 48,
+        r: 8,
+        perimeter: 680
+      };
+
+      var holdTimer = null;
+      var rafId = null;
+      var audioCtx = null;
+      var lastTapTime = 0;
+      var lastDisplayedAmount = 0;
+
+      // =====================================================================
+      // SAFE STORAGE HELPERS
+      // =====================================================================
+      function loadState() {
+        try {
+          if (!window.localStorage) return;
+          var raw = window.localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          var parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return;
+
+          if (Number.isFinite(parsed.day) && parsed.day >= 1) state.day = parsed.day;
+          if (Number.isFinite(parsed.start) && parsed.start >= 0) state.start = parsed.start;
+          if (Number.isFinite(parsed.loot) && parsed.loot >= 0) state.loot = parsed.loot;
+          if (Number.isFinite(parsed.goal) && parsed.goal >= 1) state.goal = parsed.goal;
+          if (Number.isFinite(parsed.hold) && parsed.hold >= 0) state.hold = parsed.hold;
+          if (Number.isFinite(parsed.fill) && parsed.fill >= 0.8) state.fill = parsed.fill;
+          if (parsed.height === 48 || parsed.height === 56 || parsed.height === 72) state.height = parsed.height;
+          if (typeof parsed.sound === 'boolean') state.sound = parsed.sound;
+
+          state.end = state.start + state.loot;
+        } catch (e) {
+          // Ignore storage errors in private/sandboxed modes
+        }
+      }
+
+      function saveState() {
+        try {
+          if (!window.localStorage) return;
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            day: state.day,
+            start: state.start,
+            loot: state.loot,
+            goal: state.goal,
+            hold: state.hold,
+            fill: state.fill,
+            height: state.height,
+            sound: state.sound
+          }));
+        } catch (e) {
+          // Ignore storage errors
+        }
+      }
+
+      // =====================================================================
+      // SAFE WEB AUDIO SYNTHESIZED "KA-CHING" COIN CHIME
+      // =====================================================================
+      function unlockAudio() {
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!audioCtx) {
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+        } catch (e) {
+          // Ignore audio errors
+        }
+      }
+
+      function playKaChing() {
+        if (!state.sound) return;
+        try {
+          var AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          if (!audioCtx) {
+            audioCtx = new AC();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+
+          var now = audioCtx.currentTime;
+
+          // First bright metallic chime (B5)
+          var osc1 = audioCtx.createOscillator();
+          var gain1 = audioCtx.createGain();
+          osc1.type = 'sine';
+          osc1.frequency.setValueAtTime(987.77, now);
+          gain1.gain.setValueAtTime(0.001, now);
+          gain1.gain.exponentialRampToValueAtTime(0.22, now + 0.015);
+          gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc1.connect(gain1);
+          gain1.connect(audioCtx.destination);
+          osc1.start(now);
+          osc1.stop(now + 0.17);
+
+          // Second high coin ring (E6)
+          var osc2 = audioCtx.createOscillator();
+          var gain2 = audioCtx.createGain();
+          osc2.type = 'triangle';
+          osc2.frequency.setValueAtTime(1318.51, now + 0.07);
+          gain2.gain.setValueAtTime(0.001, now + 0.07);
+          gain2.gain.exponentialRampToValueAtTime(0.26, now + 0.09);
+          gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          osc2.connect(gain2);
+          gain2.connect(audioCtx.destination);
+          osc2.start(now + 0.07);
+          osc2.stop(now + 0.5);
+        } catch (e) {
+          // Ignore audio playback errors
+        }
+      }
+
+      // =====================================================================
+      // ANALYTICAL ROUNDED-RECTANGLE PERIMETER MATH (CLOCKWISE FROM TOP-CENTER)
+      // =====================================================================
+      function formatDollars(val) {
+        return '$' + Math.round(Math.max(0, val)).toLocaleString('en-US');
+      }
+
+      /**
+       * Recomputes the exact SVG path and analytical perimeter length
+       * based on the current bar width and height.
+       */
+      function updatePerimeterGeometry() {
+        var w = lootBarEl.clientWidth || window.innerWidth || 360;
+        var h = lootBarEl.clientHeight || state.height || 56;
+        var pad = 4;
+        var x = pad;
+        var y = pad;
+        var rw = Math.max(24, w - pad * 2);
+        var rh = Math.max(24, h - pad * 2);
+        var r = Math.min(8, rw / 4, rh / 4);
+        var cx = x + rw / 2;
+
+        // Analytical perimeter: 2 straight horizontal + 2 straight vertical + full circle of radius r
+        var perimeter = 2 * (rw - 2 * r) + 2 * (rh - 2 * r) + 2 * Math.PI * r;
+
+        geom.x = x;
+        geom.y = y;
+        geom.rw = rw;
+        geom.rh = rh;
+        geom.r = r;
+        geom.perimeter = perimeter;
+
+        // Clockwise SVG path starting at top-center (cx, y)
+        var d = [
+          'M', cx.toFixed(2), y.toFixed(2),
+          'L', (x + rw - r).toFixed(2), y.toFixed(2),
+          'A', r.toFixed(2), r.toFixed(2), 0, 0, 1, (x + rw).toFixed(2), (y + r).toFixed(2),
+          'L', (x + rw).toFixed(2), (y + rh - r).toFixed(2),
+          'A', r.toFixed(2), r.toFixed(2), 0, 0, 1, (x + rw - r).toFixed(2), (y + rh).toFixed(2),
+          'L', (x + r).toFixed(2), (y + rh).toFixed(2),
+          'A', r.toFixed(2), r.toFixed(2), 0, 0, 1, x.toFixed(2), (y + rh - r).toFixed(2),
+          'L', x.toFixed(2), (y + r).toFixed(2),
+          'A', r.toFixed(2), r.toFixed(2), 0, 0, 1, (x + r).toFixed(2), y.toFixed(2),
+          'Z'
+        ].join(' ');
+
+        perimeterSvgEl.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+        trackBgEl.setAttribute('d', d);
+        trackProgressEl.setAttribute('d', d);
+        trackProgressEl.style.strokeDasharray = perimeter.toFixed(2);
+
+        renderBar(lastDisplayedAmount);
+      }
+
+      /**
+       * Analytically computes the exact (x, y) point along the clockwise
+       * rounded-rectangle perimeter at distance `dist` from top-center.
+       */
+      function getPointAtDistance(dist) {
+        var x = geom.x;
+        var y = geom.y;
+        var rw = geom.rw;
+        var rh = geom.rh;
+        var r = geom.r;
+        var cx = x + rw / 2;
+
+        var d = Math.max(0, Math.min(geom.perimeter, dist));
+
+        var seg1 = (rw / 2) - r;       // Top-right straight
+        var arc = (Math.PI / 2) * r;   // Quarter-circle corner
+        var segRight = rh - 2 * r;     // Right straight
+        var segBottom = rw - 2 * r;    // Bottom straight
+        var segLeft = rh - 2 * r;      // Left straight
+
+        // 1. Top-right straight
+        if (d <= seg1) {
+          return { x: cx + d, y: y };
+        }
+        d -= seg1;
+
+        // 2. Top-right corner arc (-PI/2 to 0)
+        if (d <= arc) {
+          var a1 = -Math.PI / 2 + (d / r);
+          return {
+            x: (x + rw - r) + r * Math.cos(a1),
+            y: (y + r) + r * Math.sin(a1)
+          };
+        }
+        d -= arc;
+
+        // 3. Right edge straight
+        if (d <= segRight) {
+          return { x: x + rw, y: y + r + d };
+        }
+        d -= segRight;
+
+        // 4. Bottom-right corner arc (0 to PI/2)
+        if (d <= arc) {
+          var a2 = d / r;
+          return {
+            x: (x + rw - r) + r * Math.cos(a2),
+            y: (y + rh - r) + r * Math.sin(a2)
+          };
+        }
+        d -= arc;
+
+        // 5. Bottom edge straight
+        if (d <= segBottom) {
+          return { x: (x + rw - r) - d, y: y + rh };
+        }
+        d -= segBottom;
+
+        // 6. Bottom-left corner arc (PI/2 to PI)
+        if (d <= arc) {
+          var a3 = Math.PI / 2 + (d / r);
+          return {
+            x: (x + r) + r * Math.cos(a3),
+            y: (y + rh - r) + r * Math.sin(a3)
+          };
+        }
+        d -= arc;
+
+        // 7. Left edge straight
+        if (d <= segLeft) {
+          return { x: x, y: (y + rh - r) - d };
+        }
+        d -= segLeft;
+
+        // 8. Top-left corner arc (PI to 3*PI/2)
+        if (d <= arc) {
+          var a4 = Math.PI + (d / r);
+          return {
+            x: (x + r) + r * Math.cos(a4),
+            y: (y + r) + r * Math.sin(a4)
+          };
+        }
+        d -= arc;
+
+        // 9. Top-left straight back to top-center
+        return { x: Math.min(cx, x + r + d), y: y };
+      }
+
+      /**
+       * Renders the bar text, clockwise progress stroke, and leading runner dot.
+       */
+      function renderBar(amount) {
+        lastDisplayedAmount = amount;
+        var safeGoal = Math.max(1, state.goal);
+        var clampedVal = Math.max(0, amount);
+        var pct = Math.min(100, (clampedVal / safeGoal) * 100);
+
+        displayDayEl.textContent = 'DAY ' + state.day;
+        displayCurrentEl.textContent = formatDollars(clampedVal);
+        displayGoalEl.textContent = '/ ' + formatDollars(safeGoal);
+
+        if (pct <= 0) {
+          trackProgressEl.style.strokeDashoffset = geom.perimeter.toFixed(2);
+          trackProgressEl.style.opacity = '0';
+          runnerDotEl.style.opacity = '0';
+        } else {
+          var drawnLen = (pct / 100) * geom.perimeter;
+          var offset = Math.max(0, geom.perimeter - drawnLen);
+          trackProgressEl.style.opacity = '1';
+          trackProgressEl.style.strokeDashoffset = offset.toFixed(2);
+
+          var pt = getPointAtDistance(drawnLen);
+          runnerDotEl.setAttribute('cx', pt.x.toFixed(2));
+          runnerDotEl.setAttribute('cy', pt.y.toFixed(2));
+          runnerDotEl.style.opacity = '1';
+        }
+      }
+
+      // =====================================================================
+      // ANIMATION ENGINE
+      // =====================================================================
+      function cancelAnimation() {
+        if (holdTimer !== null) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        displayCurrentEl.classList.remove('animate-pop');
+      }
+
+      function triggerPop() {
+        displayCurrentEl.classList.remove('animate-pop');
+        void displayCurrentEl.offsetWidth;
+        displayCurrentEl.classList.add('animate-pop');
+      }
+
+      function playLootAnimation() {
+        cancelAnimation();
+        unlockAudio();
+
+        var startVal = state.start;
+        var endVal = state.end;
+        var holdMs = Math.max(0, state.hold * 1000);
+        var fillMs = Math.max(100, state.fill * 1000);
+
+        // 1. Immediately reset to Start $
+        renderBar(startVal);
+        if (!state.isRecordMode) {
+          stageBadgeEl.textContent = holdMs > 0 ? 'Holding...' : 'Filling...';
+        }
+
+        // 2. Hold at Start $, then smoothly animate to End $
+        holdTimer = setTimeout(function () {
+          holdTimer = null;
+
+          if (startVal === endVal) {
+            renderBar(endVal);
+            triggerPop();
+            playKaChing();
+            if (!state.isRecordMode) stageBadgeEl.textContent = 'Preview Stage';
+            return;
+          }
+
+          if (!state.isRecordMode) stageBadgeEl.textContent = 'Filling...';
+
+          var startTime = performance.now();
+
+          function tick(now) {
+            var elapsed = now - startTime;
+            var t = Math.min(1, elapsed / fillMs);
+            // easeOutCubic
+            var eased = 1 - Math.pow(1 - t, 3);
+            var currentVal = startVal + (endVal - startVal) * eased;
+
+            renderBar(currentVal);
+
+            if (t < 1) {
+              rafId = requestAnimationFrame(tick);
+            } else {
+              rafId = null;
+              renderBar(endVal);
+              triggerPop();
+              playKaChing();
+              if (!state.isRecordMode) stageBadgeEl.textContent = 'Preview Stage';
+            }
+          }
+
+          rafId = requestAnimationFrame(tick);
+        }, holdMs);
+      }
+
+      // =====================================================================
+      // UI SYNC & RECORD MODE
+      // =====================================================================
+      function syncUI() {
+        inputDay.value = state.day;
+        inputGoal.value = state.goal;
+        inputStart.value = state.start;
+        inputLoot.value = state.loot;
+        inputEnd.value = state.end;
+
+        sliderHold.value = state.hold.toFixed(1);
+        labelHold.textContent = state.hold.toFixed(1) + 's';
+
+        sliderFill.value = state.fill.toFixed(1);
+        labelFill.textContent = state.fill.toFixed(1) + 's';
+
+        // Height mode
+        lootBarEl.classList.remove('height-48', 'height-56', 'height-72');
+        lootBarEl.classList.add('height-' + state.height);
+
+        if (state.height === 48) labelHeight.textContent = 'Ultra-Slim (48px)';
+        else if (state.height === 72) labelHeight.textContent = 'Normal (72px)';
+        else labelHeight.textContent = 'Slim (56px)';
+
+        heightBtns.forEach(function (btn) {
+          var h = parseInt(btn.getAttribute('data-height'), 10);
+          btn.classList.toggle('active', h === state.height);
+        });
+
+        // Speed preset highlight
+        if (Math.abs(state.fill - 1.2) < 0.05) labelSpeedPreset.textContent = 'Normal';
+        else if (Math.abs(state.fill - 2.5) < 0.05) labelSpeedPreset.textContent = 'Slow';
+        else if (Math.abs(state.fill - 4.0) < 0.05) labelSpeedPreset.textContent = 'Extra Slow';
+        else labelSpeedPreset.textContent = 'Custom';
+
+        speedBtns.forEach(function (btn) {
+          var s = parseFloat(btn.getAttribute('data-speed'));
+          btn.classList.toggle('active', Math.abs(s - state.fill) < 0.05);
+        });
+
+        // Sound toggle
+        btnSound.classList.toggle('on', state.sound);
+        btnSound.textContent = state.sound ? '🔊 Sound ON' : '🔇 Sound OFF';
+      }
+
+      function enterRecordMode() {
+        state.isRecordMode = true;
+        document.body.classList.add('record-mode');
+        requestAnimationFrame(function () {
+          updatePerimeterGeometry();
+          playLootAnimation();
+        });
+      }
+
+      function exitRecordMode() {
+        state.isRecordMode = false;
+        document.body.classList.remove('record-mode');
+        cancelAnimation();
+        stageBadgeEl.textContent = 'Preview Stage';
+        requestAnimationFrame(function () {
+          lastDisplayedAmount = state.start;
+          updatePerimeterGeometry();
+        });
+      }
+
+      // =====================================================================
+      // EVENT LISTENERS
+      // =====================================================================
+      window.addEventListener('resize', updatePerimeterGeometry);
+      window.addEventListener('orientationchange', function () {
+        setTimeout(updatePerimeterGeometry, 120);
+      });
+
+      inputDay.addEventListener('input', function () {
+        state.day = Math.max(1, parseInt(inputDay.value, 10) || 1);
+        renderBar(state.start);
+        saveState();
+      });
+
+      inputGoal.addEventListener('input', function () {
+        state.goal = Math.max(1, parseInt(inputGoal.value, 10) || 1);
+        renderBar(state.start);
+        saveState();
+      });
+
+      inputStart.addEventListener('input', function () {
+        state.start = Math.max(0, parseInt(inputStart.value, 10) || 0);
+        state.end = state.start + state.loot;
+        inputEnd.value = state.end;
+        renderBar(state.start);
+        saveState();
+      });
+
+      inputLoot.addEventListener('input', function () {
+        state.loot = Math.max(0, parseInt(inputLoot.value, 10) || 0);
+        state.end = state.start + state.loot;
+        inputEnd.value = state.end;
+        saveState();
+      });
+
+      inputEnd.addEventListener('input', function () {
+        state.end = Math.max(0, parseInt(inputEnd.value, 10) || 0);
+        state.loot = Math.max(0, state.end - state.start);
+        inputLoot.value = state.loot;
+        saveState();
+      });
+
+      // Quick-loot buttons: adds to Loot +$ and updates End $
+      quickBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var add = parseInt(btn.getAttribute('data-add'), 10) || 0;
+          state.loot = state.loot + add;
+          state.end = state.start + state.loot;
+          inputLoot.value = state.loot;
+          inputEnd.value = state.end;
+          saveState();
+          playLootAnimation();
+        });
+      });
+
+      // Bar height selector
+      heightBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.height = parseInt(btn.getAttribute('data-height'), 10) || 56;
+          syncUI();
+          saveState();
+          updatePerimeterGeometry();
+          setTimeout(updatePerimeterGeometry, 200);
+        });
+      });
+
+      // Speed presets
+      speedBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.fill = parseFloat(btn.getAttribute('data-speed')) || 2.5;
+          syncUI();
+          saveState();
+        });
+      });
+
+      // Sliders
+      sliderHold.addEventListener('input', function () {
+        state.hold = parseFloat(sliderHold.value) || 0;
+        labelHold.textContent = state.hold.toFixed(1) + 's';
+        saveState();
+      });
+
+      sliderFill.addEventListener('input', function () {
+        state.fill = parseFloat(sliderFill.value) || 2.5;
+        syncUI();
+        saveState();
+      });
+
+      // Sound toggle
+      btnSound.addEventListener('click', function () {
+        state.sound = !state.sound;
+        if (state.sound) {
+          unlockAudio();
+          playKaChing();
+        }
+        syncUI();
+        saveState();
+      });
+
+      // Primary action buttons
+      btnRecordMode.addEventListener('click', function () {
+        enterRecordMode();
+      });
+
+      btnPreview.addEventListener('click', function () {
+        playLootAnimation();
+      });
+
+      btnNextLoot.addEventListener('click', function () {
+        cancelAnimation();
+        state.start = state.end;
+        state.loot = 0;
+        state.end = state.start;
+        syncUI();
+        renderBar(state.start);
+        saveState();
+      });
+
+      // Exit Record Mode button
+      exitRecordBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        exitRecordMode();
+      });
+
+      // Stage tap: single tap replays; double-tap in Record Mode exits
+      stageEl.addEventListener('click', function (e) {
+        if (e.target === exitRecordBtn) return;
+        var now = Date.now();
+        if (state.isRecordMode && (now - lastTapTime) < 320) {
+          lastTapTime = 0;
+          exitRecordMode();
+          return;
+        }
+        lastTapTime = now;
+        playLootAnimation();
+      });
+
+      // =====================================================================
+      // INIT
+      // =====================================================================
+      loadState();
+      syncUI();
+      lastDisplayedAmount = state.start;
+      updatePerimeterGeometry();
+    });
+  </script>
+</body>
+</html>
